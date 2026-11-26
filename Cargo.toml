@@ -10,12 +10,9 @@ strip = true
 
 [workspace]
 resolver = "2"
-members = ["base", "checker"]
+members = ["base", "checker", "markwork-macros"]
 
 [workspace.dependencies]
-#----------Inner crates----------
-base = { path="base" }
-checker = { path="checker" }
-
-
-serde = { version = "1.0", features = ["derive"]}
+base = { path = "base" }
+markwork-macros = { path = "markwork-macros" }
+serde = { version = "1.0", features = ["derive"] }

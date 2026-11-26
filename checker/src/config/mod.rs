@@ -1,16 +1,15 @@
-use base::config::LogConfig;
-use base::prelude::{
-    config::{Config, Environment, File},
-    once_cell::sync::Lazy,
-    anyhow::Result
+use std::{
+    collections::HashMap,
+    env,
+    time::{Duration, Instant},
 };
-use std::collections::HashMap;
+
+use base::config::LogConfig;
+use base::prelude::anyhow::{Context, Result};
+use config::{Config, Environment, File};
 use serde::Deserialize;
 
-pub static CONFIG: Lazy<ServiceConfig> =
-    Lazy::new(|| ServiceConfig::load().expect("Failed to load config"));
-
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(untagged)]
 pub enum SourceConfig {
     FileConfig {
@@ -24,7 +23,7 @@ pub enum SourceConfig {
     },
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(untagged)]
 pub enum NotifierConfig {
     Telegram {
@@ -37,15 +36,16 @@ pub enum NotifierConfig {
 }
 
 impl NotifierConfig {
-    fn default_retries() -> u32 { 5 }
+    fn default_retries() -> u32 {
+        5
+    }
 }
 
-
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct ServiceConfig {
     #[serde(default)]
     pub log_config: LogConfig,
-    pub check_interval_hours: u64,
+    check_interval_hours: u64,
     pub notifiers: HashMap<String, NotifierConfig>,
     pub sources: HashMap<String, SourceConfig>,
     #[serde(default = "ServiceConfig::default_alarm_days")]
@@ -56,15 +56,70 @@ pub struct ServiceConfig {
 
 impl ServiceConfig {
     pub fn load() -> Result<Self> {
-        let env_path = std::env::var("CONFIG_PATH").unwrap_or("config.yml".to_string());
+        let path = env::var("CONFIG_PATH").unwrap_or_else(|_| "config.yml".to_string());
 
-        let config: Self = Config::builder()
-            .add_source(File::with_name(&env_path).required(false))
+        Config::builder()
+            .add_source(File::with_name(&path).required(false))
             .add_source(Environment::with_prefix("APP").separator("."))
+            .build()
+            .and_then(Config::try_deserialize)
+            .with_context(|| format!("Ошибка загрузки конфигурации ({path})"))
+    }
+
+    pub fn check_interval(&self) -> Result<Duration> {
+        self.check_interval_hours
+            .checked_mul(3600)
+            .filter(|seconds| *seconds > 0)
+            .map(Duration::from_secs)
+            .filter(|interval| Instant::now().checked_add(*interval).is_some())
+            .context("check_interval_hours должен задавать положительный интервал без переполнения")
+    }
+
+    fn default_alarm_days() -> i64 {
+        7
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use config::FileFormat;
+
+    #[test]
+    fn template_loads_with_expected_defaults() -> Result<()> {
+        let config: ServiceConfig = Config::builder()
+            .add_source(File::from_str(
+                include_str!("../../../config.template.yml"),
+                FileFormat::Yaml,
+            ))
             .build()?
             .try_deserialize()?;
 
-        Ok(config)
+        assert_eq!(config.log_config.log_level, "info");
+        assert!(config.log_config.use_color);
+        assert!(config.log_config.log_file.is_none());
+        assert!(config.log_config.extra_directives.is_empty());
+        assert_eq!(config.check_interval()?, Duration::from_secs(24 * 3600));
+        assert!(matches!(config.notifiers["console"], NotifierConfig::Console));
+        assert!(matches!(
+            config.notifiers["telegram"],
+            NotifierConfig::Telegram { retries: 5, .. }
+        ));
+        Ok(())
     }
-    fn default_alarm_days() -> i64 {7}
+
+    #[test]
+    fn rejects_zero_and_overflowing_intervals() -> Result<()> {
+        let mut config: ServiceConfig = Config::builder()
+            .add_source(File::from_str(
+                "check_interval_hours: 0\nnotifiers: {}\nsources: {}",
+                FileFormat::Yaml,
+            ))
+            .build()?
+            .try_deserialize()?;
+        assert!(config.check_interval().is_err());
+        config.check_interval_hours = u64::MAX;
+        assert!(config.check_interval().is_err());
+        Ok(())
+    }
 }

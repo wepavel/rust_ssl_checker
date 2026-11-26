@@ -139,6 +139,7 @@ jobs:
           git add Cargo.toml Cargo.lock
           git add base/Cargo.toml || true
           git add checker/Cargo.toml || true
+          git add markwork-macros/Cargo.toml
           
           git commit -m "[version] ${NEW_VERSION}"
           git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git master

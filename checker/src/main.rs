@@ -1,39 +1,37 @@
 mod config;
 mod injectors;
 mod services;
+
 use std::env;
 
 use base::logging::init_logging;
 use base::prelude::{anyhow, tokio, tracing};
-use injectors::SERVICES;
+use config::ServiceConfig;
+use injectors::ServicesInj;
 
 #[tokio::main(flavor = "multi_thread")]
 async fn main() -> anyhow::Result<()> {
-    init_logging(&SERVICES.conf.log_config).await?;
-    let dcl: &'static str = "MainApp";
+    let config = ServiceConfig::load()?;
+    let _logger = init_logging(&config.log_config).await?;
+    let services = ServicesInj::new(&config);
 
-    let args: Vec<String> = env::args().collect();
-    if args.iter().any(|a| a == "single_shot") {
-        tracing::info!(dcl = dcl, "Запущена одноразовая проверка срока действия доменов");
-        run_check().await?;
+    if env::args().skip(1).any(|arg| arg == "single_shot") {
+        tracing::info!(
+            dcl = "MainApp",
+            "Запущена одноразовая проверка срока действия доменов"
+        );
+        services.domain_checker().run().await;
         return Ok(());
     }
 
-
-    let interval_hours = SERVICES.conf.check_interval_hours;
-    let mut interval =
-        tokio::time::interval(std::time::Duration::from_secs(interval_hours * 3600));
-    tracing::info!(dcl = dcl, "Запущен периодический процесс проверки срока действия доменов");
+    let mut interval = tokio::time::interval(config.check_interval()?);
+    tracing::info!(
+        dcl = "MainApp",
+        "Запущен периодический процесс проверки срока действия доменов"
+    );
 
     loop {
         interval.tick().await;
-        if let Err(e) = run_check().await {
-            tracing::error!(dcl = dcl, %e, "Ошибка периодической проверки");
-        }
+        services.domain_checker().run().await;
     }
-}
-
-async fn run_check() -> anyhow::Result<()> {
-    let mut domain_checker = SERVICES.domain_checker();
-    domain_checker.run().await
 }

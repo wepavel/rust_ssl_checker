@@ -1,8 +1,8 @@
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::fmt;
 use tracing::field::{Field, Visit};
-use tracing::{span, Subscriber};
-use tracing_subscriber::{registry::LookupSpan, Layer};
+use tracing::{Subscriber, span};
+use tracing_subscriber::{Layer, registry::LookupSpan};
 
 #[derive(Debug, Clone, Default)]
 pub struct SpanFields {
@@ -31,7 +31,6 @@ impl Visit for SpanFields {
     }
 }
 
-#[derive(Default)]
 pub struct SpanFieldsLayer;
 
 impl<S> Layer<S> for SpanFieldsLayer

@@ -1,12 +1,12 @@
 use super::span_fields_layer::SpanFields;
 use chrono::Local;
-use colored::*;
 use indexmap::IndexMap;
-use serde_json::{json, Value};
+use nu_ansi_term::Color;
+use serde_json::{Value, json};
 use std::fmt;
 use tracing::{Event, Subscriber};
 use tracing_subscriber::{
-    fmt::{format::Writer, FmtContext, FormatEvent, FormatFields},
+    fmt::{FmtContext, FormatEvent, FormatFields, format::Writer},
     registry::LookupSpan,
 };
 
@@ -36,14 +36,11 @@ where
 
         // Собираем поля из event
         let mut fields = IndexMap::new();
-        let mut decl = "app".to_string();
+        let mut dcl = "app".to_string();
         let mut message = String::new();
 
-        let mut visitor = FieldVisitor {
-            fields: &mut fields,
-            decl: &mut decl,
-            message: &mut message,
-        };
+        let mut visitor =
+            FieldVisitor { fields: &mut fields, dcl: &mut dcl, message: &mut message };
         event.record(&mut visitor);
 
         // Собираем поля из span'ов
@@ -61,16 +58,9 @@ where
         }
 
         // Формируем строку
-        let level_str = match *level {
-            tracing::Level::ERROR => "ERROR",
-            tracing::Level::WARN => "WARN",
-            tracing::Level::INFO => "INFO",
-            tracing::Level::DEBUG => "DEBUG",
-            tracing::Level::TRACE => "TRACE",
-        };
-
-        let mut log_line =
-            format!("[{}] [{}] {}: {}", timestamp, decl, level_str, message);
+        let mut log_line = format!("[{timestamp}] [{dcl}] {level}: {message}")
+            .replace('\r', "\\r")
+            .replace('\n', "\\n");
 
         if !fields.is_empty() {
             let json_str = serde_json::to_string(&fields).unwrap_or_default();
@@ -80,11 +70,11 @@ where
         // Красим
         if self.use_color {
             let colored = match *level {
-                tracing::Level::ERROR => log_line.red().bold(),
-                tracing::Level::WARN => log_line.yellow(),
-                tracing::Level::INFO => log_line.blue(),
-                tracing::Level::DEBUG => log_line.white(),
-                tracing::Level::TRACE => log_line.bright_black(),
+                tracing::Level::ERROR => Color::Red.bold().paint(&log_line),
+                tracing::Level::WARN => Color::Yellow.paint(&log_line),
+                tracing::Level::INFO => Color::Blue.paint(&log_line),
+                tracing::Level::DEBUG => Color::White.paint(&log_line),
+                tracing::Level::TRACE => Color::DarkGray.paint(&log_line),
             };
             writeln!(writer, "{}", colored)
         } else {
@@ -95,7 +85,7 @@ where
 
 struct FieldVisitor<'a> {
     fields: &'a mut IndexMap<String, Value>,
-    decl: &'a mut String,
+    dcl: &'a mut String,
     message: &'a mut String,
 }
 
@@ -103,9 +93,7 @@ impl<'a> tracing::field::Visit for FieldVisitor<'a> {
     fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn fmt::Debug) {
         match field.name() {
             "message" => *self.message = format!("{:?}", value),
-            "decl" => {
-                *self.decl = format!("{:?}", value).trim_matches('"').to_string()
-            }
+            "dcl" => *self.dcl = format!("{value:?}").trim_matches('"').to_string(),
             _ => {
                 self.fields
                     .insert(field.name().to_string(), json!(format!("{:?}", value)));
@@ -116,7 +104,7 @@ impl<'a> tracing::field::Visit for FieldVisitor<'a> {
     fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
         match field.name() {
             "message" => *self.message = value.to_string(),
-            "dcl" => *self.decl = value.to_string(),
+            "dcl" => *self.dcl = value.to_string(),
             _ => {
                 self.fields.insert(field.name().to_string(), json!(value));
             }

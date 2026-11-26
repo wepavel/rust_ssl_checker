@@ -2,23 +2,29 @@ use super::notifiers::BaseNotifierTrait;
 use super::sources::DomainSourceTrait;
 use addr::parse_domain_name;
 use base::prelude::{
-    anyhow::{anyhow, Result},
+    anyhow::{Result, anyhow},
     chrono::{self, DateTime, NaiveDateTime, Utc},
-    once_cell::sync::Lazy,
     serde_json::{self, json},
     tokio::{self, net::TcpStream},
     tracing,
 };
 use futures::future::join_all;
+use markwork_macros::Service;
 use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 use whois_rust::{WhoIs, WhoIsLookupOptions};
 
+static WHOIS_CLIENT: LazyLock<WhoIs> = LazyLock::new(|| {
+    WhoIs::from_string(include_str!("../../../servers.json"))
+        .expect("Не удалось загрузить встроенный servers.json")
+});
+
+#[derive(Service)]
 pub struct DomainCheckerService {
     sources: Vec<Box<dyn DomainSourceTrait>>,
     notifiers: Vec<Box<dyn BaseNotifierTrait>>,
     ssl_alarm_days: i64,
     alarm_days: i64,
-    dcl: &'static str,
 }
 
 impl DomainCheckerService {
@@ -32,11 +38,6 @@ impl DomainCheckerService {
         "failed to lookup address",
         "Host is unreachable",
     ];
-    const WHOIS_CLIENT: Lazy<WhoIs> = Lazy::new(|| {
-        WhoIs::from_string(Self::SERVERS_JSON)
-            .expect("Не удалось загрузить servers.json из include_str!")
-    });
-    const SERVERS_JSON: &str = include_str!("../../../servers.json");
     const TXT_PATTERNS: &'static [&'static str] =
         &["_dmarc", "_domainkey", "_acme-challenge", "_spf"];
     pub fn new(
@@ -45,13 +46,7 @@ impl DomainCheckerService {
         ssl_alarm_days: i64,
         alarm_days: i64,
     ) -> Self {
-        Self {
-            sources,
-            notifiers,
-            ssl_alarm_days,
-            alarm_days,
-            dcl: "DomainCheckerService",
-        }
+        Self { sources, notifiers, ssl_alarm_days, alarm_days }
     }
 
     fn to_root_domain(&self, domain: &str) -> Option<String> {
@@ -139,7 +134,7 @@ impl DomainCheckerService {
 
     async fn check_domain_expiration(hostname: &str) -> Result<DateTime<Utc>> {
         let options = WhoIsLookupOptions::from_string(hostname)?;
-        let lookup_result = Self::WHOIS_CLIENT.lookup_async(options).await?;
+        let lookup_result = WHOIS_CLIENT.lookup_async(options).await?;
 
         Self::parse_whois_expiry(&lookup_result)
     }
@@ -212,13 +207,12 @@ impl DomainCheckerService {
         }
     }
 
-    async fn commit(&self) -> Result<()> {
+    async fn commit(&self) {
         for notifier in &self.notifiers {
             if let Err(e) = notifier.commit().await {
-                tracing::error!(dcl = self.dcl, e = %e, "Commit failed");
+                tracing::error!(dcl = Self::dcl, error = %e, "Не удалось отправить уведомление");
             }
         }
-        Ok(())
     }
 
     async fn notify_exception(&mut self, msg: &str) {
@@ -227,7 +221,7 @@ impl DomainCheckerService {
         }
     }
 
-    pub async fn run(&mut self) -> Result<()> {
+    pub async fn run(&mut self) {
         let mut hostnames: HashSet<String> = HashSet::new();
         let mut source_errors = Vec::new();
 
@@ -239,7 +233,7 @@ impl DomainCheckerService {
                 Err(e) => {
                     let source_name = source.get_source_name();
                     tracing::error!(
-                        dcl = self.dcl,
+                        dcl = Self::dcl,
                         e = %e,
                         source=source_name,
                         "Ошибка загрузки из источника"
@@ -253,17 +247,15 @@ impl DomainCheckerService {
         }
 
         for error_msg in source_errors {
-            for notifier in &mut self.notifiers {
-                notifier.exception(&error_msg).await;
-            }
+            self.notify_exception(&error_msg).await;
         }
 
         if hostnames.is_empty() {
-            tracing::warn!(dcl = self.dcl, "Не удалось загрузить список доменов");
-            return Ok(());
+            tracing::warn!(dcl = Self::dcl, "Не удалось загрузить список доменов");
+            return;
         }
 
-        tracing::info!(dcl = self.dcl, count = hostnames.len(), "Загружены домены");
+        tracing::info!(dcl = Self::dcl, count = hostnames.len(), "Загружены домены");
 
         let mut expiring_domains: HashMap<String, serde_json::Value> = HashMap::new();
         let mut domain_failed: HashSet<String> = HashSet::new();
@@ -305,7 +297,7 @@ impl DomainCheckerService {
                     }
                     Err(e) => {
                         tracing::warn!(
-                            dcl = self.dcl,
+                            dcl = Self::dcl,
                             domain = root,
                             error = %e,
                             "Ошибка проверки домена"
@@ -360,7 +352,7 @@ impl DomainCheckerService {
                                     "days": days,
                                     "hostname": hostname,
                                     "expiration_date": expiration_date.to_rfc3339(),
-                                    "more": if more > 1 { more } else { 1 }
+                                    "more": more
                                 }),
                             );
                         }
@@ -368,27 +360,20 @@ impl DomainCheckerService {
                     Err(e) => {
                         let err_str = e.to_string();
 
-                        if !Self::EXPECTED_ERRORS
-                            .iter()
-                            .any(|exp_err| err_str.contains(exp_err))
-                        {
-                            ssl_failed.insert(format!("- {}", hostname));
-                        }
-
                         let is_expected = Self::EXPECTED_ERRORS
                             .iter()
                             .any(|exp_err| err_str.contains(exp_err));
 
                         if is_expected {
                             tracing::debug!(
-                                dcl = self.dcl,
+                                dcl = Self::dcl,
                                 hostname = hostname,
                                 error = %e,
                                 "Ожидаемая ошибка SSL (пропускаем)"
                             );
                         } else {
                             tracing::warn!(
-                                dcl = self.dcl,
+                                dcl = Self::dcl,
                                 hostname = hostname,
                                 error = %e,
                                 "Неожиданная ошибка SSL"
@@ -442,10 +427,8 @@ impl DomainCheckerService {
             self.notify_ssl_expiration(entry).await;
         }
 
-        self.commit().await?;
+        self.commit().await;
 
-        tracing::info!(dcl = self.dcl, "Проверка завершена");
-
-        Ok(())
+        tracing::info!(dcl = Self::dcl, "Проверка завершена");
     }
 }

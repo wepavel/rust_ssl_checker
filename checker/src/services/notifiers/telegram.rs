@@ -2,38 +2,30 @@ use super::BaseNotifierTrait;
 use async_trait::async_trait;
 use base::prelude::{
     anyhow::{self, Result},
-    serde_json::{json, Value},
-    tokio,
+    serde_json::{Value, json},
+    tokio, tracing,
 };
+use markwork_macros::Service;
 use reqwest::Client;
 use std::time::Duration;
 
+#[derive(Service)]
 pub struct TelegramNotifierService {
     ssl_entries: Vec<Value>,
     domain_entries: Vec<Value>,
     errors: Vec<String>,
-    bot_token: String,
     chat_id: String,
     retries: u32,
-    retry_interval: Duration,
     api_url: String,
     client: Client,
 }
 
 impl TelegramNotifierService {
     const MAX_MESSAGE_LENGTH: usize = 4096;
+    const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 
-    pub fn new(
-        bot_token: &str,
-        chat_id: &str,
-        retries: Option<u32>,
-        retry_interval_secs: Option<u64>,
-    ) -> Self {
-        let retries = retries.unwrap_or(5);
-        let retry_interval_secs =
-            Duration::from_secs(retry_interval_secs.unwrap_or(1));
-
-        let api_url = format!("https://api.telegram.org/bot{}/sendMessage", bot_token);
+    pub fn new(bot_token: &str, chat_id: &str, retries: u32) -> Self {
+        let api_url = format!("https://api.telegram.org/bot{bot_token}/sendMessage");
 
         let client = Client::builder()
             .timeout(Duration::from_secs(3))
@@ -45,10 +37,8 @@ impl TelegramNotifierService {
             ssl_entries: Vec::new(),
             domain_entries: Vec::new(),
             errors: Vec::new(),
-            bot_token: bot_token.to_string(),
             chat_id: chat_id.to_string(),
             retries,
-            retry_interval: retry_interval_secs,
             api_url,
             client,
         }
@@ -122,29 +112,31 @@ impl TelegramNotifierService {
                     if response.status().is_success() {
                         return Ok(());
                     } else {
-                        eprintln!(
-                            "ERROR: Telegram API returned status: {}",
-                            response.status()
+                        tracing::error!(
+                            dcl = Self::dcl,
+                            status = %response.status(),
+                            "Telegram API отклонил сообщение"
                         );
                     }
                 }
                 Err(e) => {
-                    eprintln!("ERROR: Ошибка отправки сообщения в Telegram: {}", e);
+                    tracing::error!(
+                        dcl = Self::dcl,
+                        e = %e.without_url(),
+                        "Ошибка отправки сообщения в Telegram"
+                    );
                 }
             }
 
-            if attempt == self.retries {
-                eprintln!("ERROR: Превышено количество попыток отправки");
-                return Err(anyhow::anyhow!(
-                    "Failed to send message after {} retries",
-                    self.retries
-                ));
+            if attempt < self.retries {
+                tokio::time::sleep(Self::RETRY_INTERVAL).await;
             }
-
-            tokio::time::sleep(self.retry_interval).await;
         }
 
-        Ok(())
+        Err(anyhow::anyhow!(
+            "Не удалось отправить сообщение в Telegram (повторов: {})",
+            self.retries
+        ))
     }
 
     /// Форматирует информацию о SSL сертификатах
@@ -208,7 +200,9 @@ impl TelegramNotifierService {
 
             match result {
                 Ok(msg) => messages.push(msg),
-                Err(e) => eprintln!("ERROR formatting SSL entry: {}", e),
+                Err(e) => {
+                    tracing::error!(dcl = Self::dcl, %e, "Ошибка форматирования SSL-записи")
+                }
             }
         }
 
@@ -254,7 +248,9 @@ impl TelegramNotifierService {
 
             match result {
                 Ok(msg) => messages.push(msg),
-                Err(e) => eprintln!("ERROR formatting domain entry: {}", e),
+                Err(e) => {
+                    tracing::error!(dcl = Self::dcl, %e, "Ошибка форматирования записи домена")
+                }
             }
         }
 

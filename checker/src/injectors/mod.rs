@@ -1,3 +1,3 @@
 mod services;
 
-pub use services::SERVICES;
+pub use services::ServicesInj;

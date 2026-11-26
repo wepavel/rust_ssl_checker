@@ -1,28 +1,22 @@
-use crate::config::{NotifierConfig, ServiceConfig, SourceConfig, CONFIG};
-use crate::services::{
-    domain_checker::DomainCheckerService,
-    notifiers::{BaseNotifierTrait, ConsoleNotifierService, TelegramNotifierService},
-    sources::{DomainSourceTrait, FileSourceService, SelectelSourceService},
+use crate::{
+    config::{NotifierConfig, ServiceConfig, SourceConfig},
+    services::{
+        domain_checker::DomainCheckerService,
+        notifiers::{BaseNotifierTrait, ConsoleNotifierService, TelegramNotifierService},
+        sources::{DomainSourceTrait, FileSourceService, SelectelSourceService},
+    },
 };
-use base::prelude::once_cell::sync::Lazy;
 
-pub static SERVICES: Lazy<ServicesInj> = Lazy::new(|| ServicesInj::new(None));
-
-#[derive(Clone)]
-pub struct ServicesInj {
-    pub conf: &'static ServiceConfig,
-    #[allow(dead_code)]
-    dcl: &'static str,
+pub struct ServicesInj<'a> {
+    conf: &'a ServiceConfig,
 }
 
-impl ServicesInj {
-    pub fn new(conf: Option<&'static ServiceConfig>) -> Self {
-        let conf = conf.unwrap_or(&CONFIG);
-        Self { conf, dcl: "ServicesInj" }
+impl<'a> ServicesInj<'a> {
+    pub fn new(conf: &'a ServiceConfig) -> Self {
+        Self { conf }
     }
 
-    fn source(&self, name: &str) -> Box<dyn DomainSourceTrait> {
-        let conf = &self.conf.sources[name];
+    fn source(conf: &SourceConfig) -> Box<dyn DomainSourceTrait> {
         match conf {
             SourceConfig::FileConfig { filename } => {
                 Box::new(FileSourceService::new(filename))
@@ -38,27 +32,19 @@ impl ServicesInj {
         }
     }
 
-    fn notifier(&self, name: &str) -> Box<dyn BaseNotifierTrait> {
-        let conf = &self.conf.notifiers[name];
+    fn notifier(conf: &NotifierConfig) -> Box<dyn BaseNotifierTrait> {
         match conf {
             NotifierConfig::Console => Box::new(ConsoleNotifierService::new()),
             NotifierConfig::Telegram { bot_token, chat_id, retries } => {
-                Box::new(TelegramNotifierService::new(
-                    bot_token,
-                    chat_id,
-                    Some(retries.to_owned()),
-                    None,
-                ))
+                Box::new(TelegramNotifierService::new(bot_token, chat_id, *retries))
             }
         }
     }
 
     pub fn domain_checker(&self) -> DomainCheckerService {
-        let sources =
-            self.conf.sources.iter().map(|(name, _)| self.source(name)).collect();
+        let sources = self.conf.sources.values().map(Self::source).collect();
 
-        let notifiers =
-            self.conf.notifiers.iter().map(|(name, _)| self.notifier(name)).collect();
+        let notifiers = self.conf.notifiers.values().map(Self::notifier).collect();
 
         DomainCheckerService::new(
             sources,

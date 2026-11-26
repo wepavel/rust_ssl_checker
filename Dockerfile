@@ -9,6 +9,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY servers.json servers.json ./
 COPY base  base/
 COPY checker checker/
+COPY markwork-macros markwork-macros/
 
 RUN cargo fetch
 
@@ -23,4 +24,3 @@ COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/checker .
 ENV CONFIG_PATH=./config.yml
 
 CMD [ "./checker" ]
-

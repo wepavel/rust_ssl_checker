@@ -1,4 +1,4 @@
-pub(crate) mod file;
+mod file;
 mod selectel;
 
 use async_trait::async_trait;

@@ -1,6 +1,11 @@
 log_config:
   log_level: "info"
-  use_color: "true"
+  use_color: true
+  # log_file: "logs/checker.log"
+  # extra_directives: ["reqwest=warn", "checker=debug"]
+  # logstash_host: "127.0.0.1"
+  # logstash_port: 5000
+  # app_name: "ssl-checker"
 
 alarm_days: 5
 ssl_alarm_days: 5

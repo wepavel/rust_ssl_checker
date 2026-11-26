@@ -1,13 +1,14 @@
 [package]
 name = "checker"
-version = "0.1.3"
+version.workspace = true
 edition.workspace = true
 
 [dependencies]
 #Inner crates
 base.workspace = true
-
+markwork-macros.workspace = true
 serde.workspace = true
+config = { version = "0.15", default-features = false, features = ["toml", "json", "yaml", "ini", "ron", "json5"] }
 
 # Async
 async-trait = "0.1"
@@ -16,14 +17,11 @@ futures = "0.3"
 
 # Domain checking
 idna = "1"
-reqwest = { version = "0.13", features = ["json"]}
-native-tls = "0.2"
+reqwest = { version = "0.13", features = ["json"] }
+native-tls = { version = "0.2", features = ["vendored"] }
 x509-parser = "0.18"
-whois-rust = { version = "1.6", features = ["tokio"] }
+whois-rust = { version = "3.1", features = ["tokio"] }
 addr = "0.15.6"
 
 # Parsing html
-html-escape = "0.2"
-
-openssl = { version = "0.10", features = ["vendored"] }
-openssl-sys = { version = "0.9", features = ["vendored"] }
+html-escape = "0.3"

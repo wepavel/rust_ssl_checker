@@ -2,22 +2,35 @@
 Сервис предназначен для проверки срока действия ssl-сертификатов и информирования об их устаревании.
 
 ## Конфигурация
-Шаблон файла конфигурации лежит в `config.template.yml`.
+Скопируйте `config.template.yml` в `config.yml` или задайте путь к файлу через
+`CONFIG_PATH`. Переменные окружения `APP.<КЛЮЧ>` имеют приоритет над файлом:
+например, `APP.LOG_CONFIG.LOG_LEVEL=debug` (в Bash:
+`env APP.LOG_CONFIG.LOG_LEVEL=debug ./checker single_shot`).
 
 Ключи верхнего уровня:
 * `alarm_days` - число дней до срока истечения домена, начиная с которого отправляются уведомления (по умолчанию `7`)
 * `ssl_alarm_days` - число дней до срока истечения сертификата, начиная с которого отправляются уведомления (по умолчанию `7`)
-* `check_interval_hours` - число часов между проверками (по умолчанию `7`)
+* `check_interval_hours` - обязательное положительное число часов между проверками
 * `sources` - источники доменов для проверки
 * `notifiers` - модули отправки уведомлений
 
-## Конфигурация логгирования
+## Логирование
+
+Консольное логирование поддерживает Linux и Windows. По умолчанию уровень
+`info`, цвет выключен. Опциональный `log_file` включает ежедневную ротацию:
+для `logs/checker.log` создаются файлы `logs/ГГГГ-ММ-ДД.checker.log` без ANSI-цветов.
+`extra_directives` задаёт уровни для отдельных модулей. Logstash включается,
+если заданы IP-адрес, порт и имя приложения.
+
 ```yaml
 log_config:
-  # Уровень логгирования
-  # trace, debug, info, warn, error
   log_level: info
   use_color: true
+  log_file: logs/checker.log
+  extra_directives: ["reqwest=warn", "checker=debug"]
+  # logstash_host: "127.0.0.1"
+  # logstash_port: 5000
+  # app_name: "ssl-checker"
 ```
 
 ## Источники доменов
@@ -25,7 +38,8 @@ log_config:
 ### Текстовый файл
 ```yaml
 sources:
-  filename: "hostnames.txt"
+  file:
+    filename: "hostnames.txt"
 ```
 ### Selectel
 ```yaml

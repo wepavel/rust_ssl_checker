@@ -1,25 +1,21 @@
 use super::DomainSourceTrait;
 use async_trait::async_trait;
 use base::prelude::{
-    anyhow::{anyhow, Result},
-    serde_json,
-    tokio::{
-        net::TcpStream,
-        time::{timeout, Duration},
-    },
-    tracing,
+    anyhow::{Result, anyhow},
+    serde_json, tracing,
 };
+use markwork_macros::Service;
 use reqwest::Client;
 
 const ALLOWED_TYPES: &[&str] = &["A", "CNAME"];
 
+#[derive(Service)]
 pub struct SelectelSourceService {
     account_id: String,
     password: String,
     project_name: String,
     user: String,
     client: Client,
-    dcl: &'static str,
 }
 
 impl SelectelSourceService {
@@ -30,20 +26,6 @@ impl SelectelSourceService {
             project_name: project_name.to_string(),
             user: user.to_string(),
             client: Client::new(),
-            dcl: "SelectelSourceService",
-        }
-    }
-
-    #[allow(dead_code)]
-    pub async fn has_ssl(host: &str) -> bool {
-        let host = match idna::domain_to_ascii(host) {
-            Ok(h) => h,
-            Err(_) => return false,
-        };
-        let addr = format!("{}:443", host);
-        match timeout(Duration::from_millis(500), TcpStream::connect(addr)).await {
-            Ok(Ok(_stream)) => true,
-            _ => false,
         }
     }
 
@@ -82,12 +64,9 @@ impl SelectelSourceService {
             .and_then(|v| v.to_str().ok())
             .map(|s| s.to_string());
         if !resp.status().is_success() || token.is_none() {
-            let status = resp.status();
-            let text = resp.text().await.unwrap_or_default();
             tracing::error!(
-                dcl = self.dcl,
-                status = status.to_string(),
-                body = text,
+                dcl = Self::dcl,
+                status = %resp.status(),
                 "Не удалось авторизоваться в Selectel"
             );
             return Err(anyhow!("Не удалось авторизоваться в Selectel"));
@@ -104,8 +83,8 @@ impl SelectelSourceService {
             .await?;
         if !resp.status().is_success() {
             tracing::error!(
-                dcl = self.dcl,
-                status = resp.status().to_string(),
+                dcl = Self::dcl,
+                status = %resp.status(),
                 "Не удалось получить список зон"
             );
             return Err(anyhow!("Не удалось получить список зон"));
@@ -132,7 +111,11 @@ impl SelectelSourceService {
             let url = format!("https://api.selectel.ru/domains/v2/zones/{zone_id}/rrset");
             let resp = self.client.get(&url).header("X-Auth-Token", token).send().await?;
             if !resp.status().is_success() {
-                tracing::error!("Не удалось получить домены для зоны {zone_id}");
+                tracing::error!(
+                    dcl = Self::dcl,
+                    zone_id,
+                    "Не удалось получить домены для зоны"
+                );
                 continue;
             }
 
@@ -170,6 +153,6 @@ impl DomainSourceTrait for SelectelSourceService {
     }
 
     fn get_source_name(&self) -> &'static str {
-        self.dcl
+        Self::dcl
     }
 }

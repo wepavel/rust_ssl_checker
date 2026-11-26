@@ -6,10 +6,9 @@ DOCKERFILE = Dockerfile
 CONTEXT = .
 
 # Получаем версию из Cargo.toml
-CARGO_VERSION := $(shell grep '^version' checker/Cargo.toml | cut -d '"' -f 2)
+CARGO_VERSION := $(shell grep '^version =' Cargo.toml | cut -d '"' -f 2)
 ifeq ($(CARGO_VERSION),)
-$(error Не удалось получить версию из Cargo.toml. Убедитесь, что `jq` \
-установлен, путь к Cargo.toml (checker/Cargo.toml) и имя пакета в Cargo.toml ("rust-app") указаны верно.)
+$(error Не удалось получить версию из корневого Cargo.toml)
 endif
 
 IMAGE = $(IMAGE_NAME):$(CARGO_VERSION)

@@ -6,21 +6,18 @@ use base::prelude::{
     tracing,
 };
 
+use markwork_macros::Service;
+
+#[derive(Service)]
 pub struct ConsoleNotifierService {
-    pub ssl_entries: Vec<Value>,
-    pub domain_entries: Vec<Value>,
-    pub errors: Vec<String>,
-    dcl: &'static str,
+    ssl_entries: Vec<Value>,
+    domain_entries: Vec<Value>,
+    errors: Vec<String>,
 }
 
 impl ConsoleNotifierService {
     pub fn new() -> Self {
-        Self {
-            ssl_entries: Vec::new(),
-            domain_entries: Vec::new(),
-            errors: Vec::new(),
-            dcl: "ConsoleNotifierService",
-        }
+        Self { ssl_entries: Vec::new(), domain_entries: Vec::new(), errors: Vec::new() }
     }
 
     fn format_ssl_entries(&self) -> Vec<String> {
@@ -82,7 +79,9 @@ impl ConsoleNotifierService {
 
             match result {
                 Ok(msg) => messages.push(msg),
-                Err(e) => eprintln!("ERROR formatting SSL entry: {}", e),
+                Err(error) => {
+                    tracing::error!(dcl = Self::dcl, %error, "Ошибка форматирования SSL-записи")
+                }
             }
         }
 
@@ -118,15 +117,13 @@ impl ConsoleNotifierService {
 
             match result {
                 Ok(msg) => messages.push(msg),
-                Err(e) => eprintln!("ERROR formatting domain entry: {}", e),
+                Err(error) => {
+                    tracing::error!(dcl = Self::dcl, %error, "Ошибка форматирования записи домена")
+                }
             }
         }
 
         messages
-    }
-
-    fn format_errors(&self) -> Vec<String> {
-        self.errors.iter().map(|err| err.to_string()).collect()
     }
 }
 
@@ -145,19 +142,16 @@ impl BaseNotifierTrait for ConsoleNotifierService {
     async fn commit(&self) -> Result<()> {
         let ssl_messages = self.format_ssl_entries();
         let domain_messages = self.format_domain_entries();
-        let error_messages = self.format_errors();
 
-        if ssl_messages.is_empty()
-            && domain_messages.is_empty()
-            && error_messages.is_empty()
+        if ssl_messages.is_empty() && domain_messages.is_empty() && self.errors.is_empty()
         {
-            tracing::warn!(dcl = self.dcl, "Отсутствуют сообщения для отправки");
+            tracing::warn!(dcl = Self::dcl, "Отсутствуют сообщения для отправки");
             return Ok(());
         }
 
         if !ssl_messages.is_empty() {
             tracing::warn!(
-                dcl = self.dcl,
+                dcl = Self::dcl,
                 "Срок действия SSL‑сертификатов истекает:\n{}",
                 ssl_messages.join("\n")
             );
@@ -165,17 +159,17 @@ impl BaseNotifierTrait for ConsoleNotifierService {
 
         if !domain_messages.is_empty() {
             tracing::warn!(
-                dcl = self.dcl,
+                dcl = Self::dcl,
                 "Срок действия доменов истекает:\n{}",
                 domain_messages.join("\n")
             );
         }
 
-        if !error_messages.is_empty() {
+        if !self.errors.is_empty() {
             tracing::error!(
-                dcl = self.dcl,
+                dcl = Self::dcl,
                 "Произошли ошибки:\n{}",
-                error_messages.join("\n")
+                self.errors.join("\n")
             );
         }
 

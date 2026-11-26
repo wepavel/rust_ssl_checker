@@ -1,19 +1,20 @@
 use super::DomainSourceTrait;
+use async_trait::async_trait;
 use base::prelude::{
     anyhow::{Context, Result},
     tokio::fs,
 };
-use async_trait::async_trait;
 
+use markwork_macros::Service;
+
+#[derive(Service)]
 pub struct FileSourceService {
     filename: String,
-    #[allow(dead_code)]
-    dcl: &'static str,
 }
 
 impl FileSourceService {
     pub fn new(filename: &str) -> Self {
-        Self { filename: filename.to_string(), dcl: "FileSourceService" }
+        Self { filename: filename.to_string() }
     }
 }
 
@@ -39,6 +40,6 @@ impl DomainSourceTrait for FileSourceService {
     }
 
     fn get_source_name(&self) -> &'static str {
-        self.dcl
+        Self::dcl
     }
 }
