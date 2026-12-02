@@ -26,3 +26,14 @@ notifiers:
     bot_token: "1231231231:WASDwasd..."
     chat_id: "-1231231231"
     retries: 5
+#  mail:
+#    host: smtp.yandex.ru
+#    port: 587
+#    login: test@yandex.ru
+#    password: password
+#    sender: SSL Checker
+#    use_tls: true   # STARTTLS
+#    use_ssl: false  # неявный TLS, обычно порт 465
+#    timeout: 60
+#    recipients:
+#      - recipient@yandex.ru

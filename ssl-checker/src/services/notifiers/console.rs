@@ -20,6 +20,14 @@ impl ConsoleNotifierService {
         Self { ssl_entries: Vec::new(), domain_entries: Vec::new(), errors: Vec::new() }
     }
 
+    /// Оформляет ошибку пунктом списка, продолжения строк — с отступом.
+    fn format_error(error: &str) -> String {
+        let mut lines = error.lines();
+        let first = lines.next().unwrap_or_default();
+        let nested: String = lines.map(|line| format!("\n  {line}")).collect();
+        format!("- {first}{nested}")
+    }
+
     fn format_ssl_entries(&self) -> Vec<String> {
         let mut messages = Vec::new();
 
@@ -166,13 +174,49 @@ impl BaseNotifierTrait for ConsoleNotifierService {
         }
 
         if !self.errors.is_empty() {
-            tracing::error!(
-                dcl = Self::dcl,
-                "Произошли ошибки:\n- {}",
-                self.errors.join("\n- ")
-            );
+            let errors = self
+                .errors
+                .iter()
+                .map(|error| Self::format_error(error))
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            tracing::error!(dcl = Self::dcl, "Произошли ошибки:\n{errors}");
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nests_multiline_errors_and_separates_them() {
+        let errors = [
+            "Ошибка загрузки из источника: selectel.\nConnection timed out",
+            "Ошибка проверки 2 доменов:\n- orbisystems.ru\n- dgearth.ru",
+            "Ошибка проверки 1 сертификата: cdn.devgis.ru",
+        ];
+
+        let formatted = errors
+            .iter()
+            .map(|error| ConsoleNotifierService::format_error(error))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+
+        let expected = [
+            "- Ошибка загрузки из источника: selectel.",
+            "  Connection timed out",
+            "",
+            "- Ошибка проверки 2 доменов:",
+            "  - orbisystems.ru",
+            "  - dgearth.ru",
+            "",
+            "- Ошибка проверки 1 сертификата: cdn.devgis.ru",
+        ]
+        .join("\n");
+
+        assert_eq!(formatted, expected);
     }
 }

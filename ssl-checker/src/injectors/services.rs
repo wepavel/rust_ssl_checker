@@ -2,7 +2,10 @@ use crate::{
     config::{NotifierConfig, ServiceConfig, SourceConfig},
     services::{
         domain_checker::DomainCheckerService,
-        notifiers::{BaseNotifierTrait, ConsoleNotifierService, TelegramNotifierService},
+        notifiers::{
+            BaseNotifierTrait, ConsoleNotifierService, MailNotifierService,
+            TelegramNotifierService,
+        },
         sources::{DomainSourceTrait, FileSourceService, SelectelSourceService},
     },
 };
@@ -37,6 +40,9 @@ impl<'a> ServicesInj<'a> {
             NotifierConfig::Console => Box::new(ConsoleNotifierService::new()),
             NotifierConfig::Telegram { bot_token, chat_id, retries } => {
                 Box::new(TelegramNotifierService::new(bot_token, chat_id, *retries))
+            }
+            NotifierConfig::Mail(conf) => {
+                Box::new(MailNotifierService::new(conf.clone()))
             }
         }
     }

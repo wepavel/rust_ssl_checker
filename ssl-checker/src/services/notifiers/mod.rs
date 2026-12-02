@@ -1,8 +1,10 @@
 use async_trait::async_trait;
 
 mod console;
+mod mail;
 mod telegram;
 pub use console::ConsoleNotifierService;
+pub use mail::MailNotifierService;
 pub use telegram::TelegramNotifierService;
 
 use base::prelude::{anyhow::Result, serde_json::Value};

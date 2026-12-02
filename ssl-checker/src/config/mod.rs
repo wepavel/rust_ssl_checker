@@ -23,6 +23,34 @@ pub enum SourceConfig {
     },
 }
 
+#[derive(Clone, Deserialize)]
+pub struct MailConfig {
+    pub host: String,
+    pub port: u16,
+    pub login: String,
+    pub password: String,
+    #[serde(default = "MailConfig::default_sender")]
+    pub sender: String,
+    #[serde(default)]
+    pub use_tls: bool,
+    #[serde(default)]
+    pub use_ssl: bool,
+    #[serde(default = "MailConfig::default_timeout")]
+    pub timeout: u64,
+    #[serde(default)]
+    pub recipients: Vec<String>,
+}
+
+impl MailConfig {
+    fn default_sender() -> String {
+        "SSL Checker".to_string()
+    }
+
+    fn default_timeout() -> u64 {
+        60
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub enum NotifierConfig {
@@ -32,6 +60,7 @@ pub enum NotifierConfig {
         #[serde(default = "NotifierConfig::default_retries")]
         retries: u32,
     },
+    Mail(MailConfig),
     Console,
 }
 
@@ -105,6 +134,32 @@ mod tests {
             config.notifiers["telegram"],
             NotifierConfig::Telegram { retries: 5, .. }
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn mail_notifier_parses_with_defaults() -> Result<()> {
+        let config: ServiceConfig = Config::builder()
+            .add_source(File::from_str(
+                "check_interval_hours: 1\n\
+                 notifiers:\n  mail:\n    host: smtp.yandex.ru\n    port: 587\n    login: test@yandex.ru\n    password: pass\n    use_tls: true\n    recipients: [a@yandex.ru, b@yandex.ru]\n\
+                 sources: {}",
+                FileFormat::Yaml,
+            ))
+            .build()?
+            .try_deserialize()?;
+
+        match &config.notifiers["mail"] {
+            NotifierConfig::Mail(mail) => {
+                assert_eq!(mail.port, 587);
+                assert!(mail.use_tls);
+                assert!(!mail.use_ssl);
+                assert_eq!(mail.timeout, 60);
+                assert_eq!(mail.sender, "SSL Checker");
+                assert_eq!(mail.recipients.len(), 2);
+            }
+            _ => panic!("mail должен разбираться как NotifierConfig::Mail"),
+        }
         Ok(())
     }
 

@@ -87,6 +87,22 @@ impl DomainCheckerService {
         Some(d)
     }
 
+    fn format_failures(
+        label: &str,
+        label_plural: &str,
+        failed: &HashSet<String>,
+    ) -> String {
+        if failed.len() == 1 {
+            format!("Ошибка проверки {label}: {}", failed.iter().next().unwrap())
+        } else {
+            format!(
+                "Ошибка проверки {} {label_plural}:\n- {}",
+                failed.len(),
+                failed.iter().cloned().collect::<Vec<_>>().join("\n- ")
+            )
+        }
+    }
+
     async fn check_ssl_expiry(hostname: &str) -> Result<(DateTime<Utc>, String, String)> {
         let hostname_idn = idna::domain_to_ascii(hostname)
             .map_err(|e| anyhow!("IDN conversion failed: {}", e))?;
@@ -302,7 +318,7 @@ impl DomainCheckerService {
                             error = %e,
                             "Ошибка проверки домена"
                         );
-                        domain_failed.insert(format!("- {}", root));
+                        domain_failed.insert(root);
                     }
                 }
             }
@@ -378,7 +394,7 @@ impl DomainCheckerService {
                                 error = %e,
                                 "Неожиданная ошибка SSL"
                             );
-                            ssl_failed.insert(format!("- {}", hostname));
+                            ssl_failed.insert(hostname);
                         }
                     }
                 }
@@ -386,28 +402,13 @@ impl DomainCheckerService {
         }
 
         if !domain_failed.is_empty() {
-            let msg = if domain_failed.len() == 1 {
-                format!("Ошибка проверки домена: {:?}", domain_failed)
-            } else {
-                format!(
-                    "Ошибка проверки {} доменов\n{}",
-                    domain_failed.len(),
-                    domain_failed.into_iter().collect::<Vec<_>>().join("\n")
-                )
-            };
+            let msg = Self::format_failures("домена", "доменов", &domain_failed);
             self.notify_exception(&msg).await;
         }
 
         if !ssl_failed.is_empty() {
-            let msg = if ssl_failed.len() == 1 {
-                format!("Ошибка проверки сертификата: {:?}", ssl_failed)
-            } else {
-                format!(
-                    "Ошибка проверки {} SSL-сертификатов\n{}",
-                    ssl_failed.len(),
-                    ssl_failed.into_iter().collect::<Vec<_>>().join("\n")
-                )
-            };
+            let msg =
+                Self::format_failures("сертификата", "SSL-сертификатов", &ssl_failed);
             self.notify_exception(&msg).await;
         }
 
@@ -430,5 +431,35 @@ impl DomainCheckerService {
         self.commit().await;
 
         tracing::info!(dcl = Self::dcl, "Проверка завершена");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_single_failure_without_debug_braces() {
+        let failed = HashSet::from(["cdn.devgis.ru".to_string()]);
+        assert_eq!(
+            DomainCheckerService::format_failures(
+                "сертификата",
+                "SSL-сертификатов",
+                &failed,
+            ),
+            "Ошибка проверки сертификата: cdn.devgis.ru"
+        );
+    }
+
+    #[test]
+    fn formats_multiple_failures_as_list() {
+        let failed =
+            HashSet::from(["a.devgis.ru".to_string(), "b.devgis.ru".to_string()]);
+        let msg = DomainCheckerService::format_failures("домена", "доменов", &failed);
+
+        assert!(msg.starts_with("Ошибка проверки 2 доменов:\n- "), "{msg}");
+        assert!(msg.contains("\n- a.devgis.ru"), "{msg}");
+        assert!(msg.contains("\n- b.devgis.ru"), "{msg}");
+        assert!(!msg.contains('{') && !msg.contains('"'), "{msg}");
     }
 }
