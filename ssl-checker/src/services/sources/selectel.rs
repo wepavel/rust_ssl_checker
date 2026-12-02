@@ -4,7 +4,7 @@ use base::prelude::{
     anyhow::{Result, anyhow},
     serde_json, tracing,
 };
-use markwork_macros::Service;
+use ssl_checker_macros::Service;
 use reqwest::Client;
 
 const ALLOWED_TYPES: &[&str] = &["A", "CNAME"];

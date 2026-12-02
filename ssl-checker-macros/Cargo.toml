@@ -1,5 +1,5 @@
 [package]
-name = "markwork-macros"
+name = "ssl-checker-macros"
 version = "0.1.0"
 edition.workspace = true
 

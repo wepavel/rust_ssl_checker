@@ -6,7 +6,7 @@ use base::prelude::{
     tracing,
 };
 
-use markwork_macros::Service;
+use ssl_checker_macros::Service;
 
 #[derive(Service)]
 pub struct ConsoleNotifierService {
@@ -59,12 +59,12 @@ impl ConsoleNotifierService {
 
                 let msg = if days >= 0 {
                     format!(
-                        "Сертификат {} ({}) истекает через: {} {} для {}{}",
+                        "- Сертификат {} ({}) истекает через: {} {} для {}{}",
                         serial, issuer, days, day_word, hostname, more_info
                     )
                 } else {
                     format!(
-                        "Сертификат {} ({}) истёк: {} {} назад для {}{}",
+                        "- Сертификат {} ({}) истёк: {} {} назад для {}{}",
                         serial,
                         issuer,
                         days.abs(),
@@ -109,7 +109,7 @@ impl ConsoleNotifierService {
                 let msg = if days >= 0 {
                     format!("- Домен {} истекает через {} {}", hostname, days, day_word)
                 } else {
-                    format!("Домен истёк: {} {} назад", days.abs(), day_word)
+                    format!("- Домен истёк: {} {} назад", days.abs(), day_word)
                 };
 
                 Ok(msg)
@@ -168,8 +168,8 @@ impl BaseNotifierTrait for ConsoleNotifierService {
         if !self.errors.is_empty() {
             tracing::error!(
                 dcl = Self::dcl,
-                "Произошли ошибки:\n{}",
-                self.errors.join("\n")
+                "Произошли ошибки:\n- {}",
+                self.errors.join("\n- ")
             );
         }
 

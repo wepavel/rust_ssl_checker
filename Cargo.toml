@@ -10,9 +10,9 @@ strip = true
 
 [workspace]
 resolver = "2"
-members = ["base", "checker", "markwork-macros"]
+members = ["base", "ssl-checker", "ssl-checker-macros"]
 
 [workspace.dependencies]
 base = { path = "base" }
-markwork-macros = { path = "markwork-macros" }
+ssl-checker-macros = { path = "ssl-checker-macros" }
 serde = { version = "1.0", features = ["derive"] }

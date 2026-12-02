@@ -12,10 +12,10 @@ fn single_shot_flushes_daily_log_and_respects_app_overrides() -> std::io::Result
         "check_interval_hours: 24\n\
          sources: {}\n\
          notifiers: {}\n\
-         log_config:\n  log_level: error\n  log_file: logs/checker.log\n  extra_directives: ['checker=warn']\n",
+         log_config:\n  log_level: error\n  log_file: logs/checker.log\n  extra_directives: ['ssl_checker=warn']\n",
     )?;
 
-    let mut checker = Command::new(env!("CARGO_BIN_EXE_checker"));
+    let mut checker = Command::new(env!("CARGO_BIN_EXE_ssl-checker"));
     for (key, _) in env::vars_os() {
         if key.to_string_lossy().to_ascii_uppercase().starts_with("APP.") {
             checker.env_remove(key);

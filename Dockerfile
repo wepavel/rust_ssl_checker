@@ -8,19 +8,19 @@ RUN rustup target add x86_64-unknown-linux-musl && \
 COPY Cargo.toml Cargo.lock ./
 COPY servers.json servers.json ./
 COPY base  base/
-COPY checker checker/
-COPY markwork-macros markwork-macros/
+COPY ssl-checker ssl-checker/
+COPY ssl-checker-macros ssl-checker-macros/
 
 RUN cargo fetch
 
 RUN cargo build --release --target x86_64-unknown-linux-musl
-RUN strip target/x86_64-unknown-linux-musl/release/checker
+RUN strip target/x86_64-unknown-linux-musl/release/ssl-checker
 
 ## ------------------------- STAGE 2: Final image -------------------------
 FROM alpine:latest AS release
 WORKDIR /app
 
-COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/checker .
+COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/ssl-checker .
 ENV CONFIG_PATH=./config.yml
 
-CMD [ "./checker" ]
+CMD [ "./ssl-checker" ]

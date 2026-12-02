@@ -5,7 +5,7 @@ use base::prelude::{
     serde_json::{Value, json},
     tokio, tracing,
 };
-use markwork_macros::Service;
+use ssl_checker_macros::Service;
 use reqwest::Client;
 use std::time::Duration;
 

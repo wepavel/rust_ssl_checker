@@ -5,7 +5,7 @@ use base::prelude::{
     tokio::fs,
 };
 
-use markwork_macros::Service;
+use ssl_checker_macros::Service;
 
 #[derive(Service)]
 pub struct FileSourceService {

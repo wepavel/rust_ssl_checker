@@ -9,7 +9,7 @@ use base::prelude::{
     tracing,
 };
 use futures::future::join_all;
-use markwork_macros::Service;
+use ssl_checker_macros::Service;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 use whois_rust::{WhoIs, WhoIsLookupOptions};

@@ -24,7 +24,7 @@ pub async fn init_logging(config: &LogConfig) -> anyhow::Result<Option<WorkerGua
     }
 
     let console = tracing_subscriber::fmt::layer()
-        .event_format(ColorfulFormatter::new(config.use_color))
+        .event_format(ColorfulFormatter::new(config.use_color, false))
         .with_writer(std::io::stdout);
 
     let mut env_filter = EnvFilter::new(&config.log_level);
@@ -57,7 +57,7 @@ pub async fn init_logging(config: &LogConfig) -> anyhow::Result<Option<WorkerGua
 
         let (writer, guard) = tracing_appender::non_blocking(appender);
         let layer = tracing_subscriber::fmt::layer()
-            .event_format(ColorfulFormatter::new(false))
+            .event_format(ColorfulFormatter::new(false, true))
             .with_ansi(false)
             .with_writer(writer);
         (Some(layer), Some(guard))

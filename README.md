@@ -5,7 +5,7 @@
 Скопируйте `config.template.yml` в `config.yml` или задайте путь к файлу через
 `CONFIG_PATH`. Переменные окружения `APP.<КЛЮЧ>` имеют приоритет над файлом:
 например, `APP.LOG_CONFIG.LOG_LEVEL=debug` (в Bash:
-`env APP.LOG_CONFIG.LOG_LEVEL=debug ./checker single_shot`).
+`env APP.LOG_CONFIG.LOG_LEVEL=debug ./ssl-checker single_shot`).
 
 Ключи верхнего уровня:
 * `alarm_days` - число дней до срока истечения домена, начиная с которого отправляются уведомления (по умолчанию `7`)
@@ -27,7 +27,7 @@ log_config:
   log_level: info
   use_color: true
   log_file: logs/checker.log
-  extra_directives: ["reqwest=warn", "checker=debug"]
+  extra_directives: ["reqwest=warn", "ssl_checker=debug"]
   # logstash_host: "127.0.0.1"
   # logstash_port: 5000
   # app_name: "ssl-checker"
@@ -72,11 +72,11 @@ notifiers:
 ## Запуск
 ### Терминал
 ```bash
-./checker
+./ssl-checker
 ```
 ### Из запущенного Docker-контейнера
 ```bash
-docker exec <container_name> /app/checker single_shot
+docker exec <container_name> /app/ssl-checker single_shot
 ```
 ### По расписанию
 ```yaml

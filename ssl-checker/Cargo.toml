@@ -1,12 +1,12 @@
 [package]
-name = "checker"
+name = "ssl-checker"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
 #Inner crates
 base.workspace = true
-markwork-macros.workspace = true
+ssl-checker-macros.workspace = true
 serde.workspace = true
 config = { version = "0.15", default-features = false, features = ["toml", "json", "yaml", "ini", "ron", "json5"] }
 

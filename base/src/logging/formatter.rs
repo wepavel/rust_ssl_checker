@@ -12,11 +12,13 @@ use tracing_subscriber::{
 
 pub struct ColorfulFormatter {
     pub use_color: bool,
+    /// Держать событие в одной строке (для файлов, которые читают построчно).
+    pub single_line: bool,
 }
 
 impl ColorfulFormatter {
-    pub fn new(use_color: bool) -> Self {
-        Self { use_color }
+    pub fn new(use_color: bool, single_line: bool) -> Self {
+        Self { use_color, single_line }
     }
 }
 
@@ -58,9 +60,10 @@ where
         }
 
         // Формируем строку
-        let mut log_line = format!("[{timestamp}] [{dcl}] {level}: {message}")
-            .replace('\r', "\\r")
-            .replace('\n', "\\n");
+        let mut log_line = format!("[{timestamp}] [{dcl}] {level}: {message}");
+        if self.single_line {
+            log_line = log_line.replace('\r', "\\r").replace('\n', "\\n");
+        }
 
         if !fields.is_empty() {
             let json_str = serde_json::to_string(&fields).unwrap_or_default();
